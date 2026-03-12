@@ -24,8 +24,8 @@ VOICES_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 app = FastAPI(title="Webmoi TTS")
-app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
@@ -54,21 +54,25 @@ def get_db():
         db.close()
 
 
-def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
+def get_current_user_optional(request: Request, db: Session = Depends(get_db)) -> User | None:
     cookie = request.cookies.get("session")
     if not cookie:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+        return None
 
     try:
         data = signer.loads(cookie)
-    except BadSignature as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED) from exc
+    except BadSignature:
+        return None
 
     username = data.get("username")
     user = db.scalar(select(User).where(User.username == username))
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     return user
+
+
+def require_login(user: User | None):
+    if user is None:
+        return RedirectResponse(url="/login", status_code=302)
+    return None
 
 
 def hash_password(password: str) -> str:
@@ -218,7 +222,11 @@ def logout():
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
-def dashboard(request: Request, user: User = Depends(get_current_user)):
+def dashboard(request: Request, user: User | None = Depends(get_current_user_optional)):
+    redirect = require_login(user)
+    if redirect:
+        return redirect
+
     voices = find_voices()
     return templates.TemplateResponse(
         "dashboard.html",
@@ -241,8 +249,12 @@ def synthesize(
     length_scale: float = Form(1.0),
     noise_scale: float = Form(0.667),
     noise_w: float = Form(0.8),
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_current_user_optional),
 ):
+    redirect = require_login(user)
+    if redirect:
+        return redirect
+
     voices = find_voices()
     voice_allowed = any(v["model"] == voice_model and v["config"] == voice_config for v in voices)
     if not voice_allowed:
@@ -294,8 +306,11 @@ def synthesize(
 
 
 @app.get("/audio/{filename}")
-def get_audio(filename: str, user: User = Depends(get_current_user)):
-    _ = user
+def get_audio(filename: str, user: User | None = Depends(get_current_user_optional)):
+    redirect = require_login(user)
+    if redirect:
+        return redirect
+
     file_path = OUTPUT_DIR / filename
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File không tồn tại")

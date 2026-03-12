@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard TTS</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <h1>Xin chào, {{ user.username }}</h1>
+      <a class="btn btn-secondary" href="/logout">Đăng xuất</a>
+    </header>
+
+    <p>Đặt các file giọng nói vào thư mục <code>voices/</code> theo cặp <code>*.onnx</code> + <code>*.onnx.json</code> (hoặc <code>*.json</code>).</p>
+
+    {% if not voices %}
+      <p class="error">Chưa tìm thấy voice model nào trong thư mục voices/.</p>
+    {% endif %}
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <form method="post" action="/synthesize" class="tts-form">
+      <label>Nội dung text</label>
+      <textarea name="text" rows="6" placeholder="Nhập nội dung cần đọc..." required></textarea>
+
+      <label>Voice model</label>
+      <select id="voice_select" required>
+        {% for voice in voices %}
+          <option value="{{ voice.model }}|{{ voice.config }}">{{ voice.name }}</option>
+        {% endfor %}
+      </select>
+
+      <input type="hidden" id="voice_model" name="voice_model" />
+      <input type="hidden" id="voice_config" name="voice_config" />
+
+      <div class="grid-3">
+        <div>
+          <label>Tốc độ (length_scale): <span id="length_value">1.0</span></label>
+          <input type="range" id="length_scale" name="length_scale" min="0.5" max="2.0" step="0.05" value="1.0" />
+        </div>
+        <div>
+          <label>Noise scale: <span id="noise_value">0.667</span></label>
+          <input type="range" id="noise_scale" name="noise_scale" min="0.1" max="2.0" step="0.01" value="0.667" />
+        </div>
+        <div>
+          <label>Noise width (noise_w): <span id="noisew_value">0.8</span></label>
+          <input type="range" id="noise_w" name="noise_w" min="0.1" max="2.0" step="0.01" value="0.8" />
+        </div>
+      </div>
+
+      <button class="btn" type="submit" {% if not voices %}disabled{% endif %}>Tạo audio</button>
+    </form>
+
+    {% if audio_url %}
+    <section class="result">
+      <h2>Kết quả</h2>
+      <audio controls src="{{ audio_url }}"></audio>
+      <p><a href="{{ audio_url }}">Tải file WAV</a></p>
+    </section>
+    {% endif %}
+  </main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
